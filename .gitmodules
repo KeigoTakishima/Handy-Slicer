@@ -1,0 +1,4 @@
+[submodule "native/bambustudio"]
+	path = native/bambustudio
+	url = https://github.com/KeigoTakishima/BambuStudio.git
+	branch = handy-slicer
