@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="800" viewBox="0 0 380 400">
+<rect width="380" height="400" fill="#FFFFFF"/>
+<rect x="40" y="30" width="140" height="140" rx="30" fill="#1F3A5F"/>
+<g fill="none" stroke="#FFFFFF" stroke-width="3">
+<ellipse cx="110" cy="60" rx="24" ry="6"/><ellipse cx="110" cy="73" rx="31" ry="7"/><ellipse cx="110" cy="87" rx="36" ry="8"/>
+<ellipse cx="110" cy="101" rx="37" ry="8"/><ellipse cx="110" cy="115" rx="34" ry="8"/><ellipse cx="110" cy="128" rx="28" ry="7"/><ellipse cx="110" cy="140" rx="22" ry="6"/>
+</g>
+<rect x="200" y="30" width="140" height="140" rx="30" fill="#0E7C66"/>
+<polygon points="258,38 282,38 275,54 265,54" fill="#FFFFFF"/>
+<circle cx="270" cy="108" r="40" fill="none" stroke="#FFFFFF" stroke-width="9"/>
+<circle cx="270" cy="108" r="24" fill="none" stroke="#9FE1CB" stroke-width="4"/>
+<rect x="40" y="220" width="140" height="140" rx="30" fill="#F4F1EA" stroke="#DDD8CC" stroke-width="1"/>
+<path d="M110 250 A40 40 0 1 1 70 290 A40 40 0 0 1 102 251" fill="none" stroke="#1F2A37" stroke-width="8" stroke-linecap="round"/>
+<path d="M102 251 C116 252 124 262 120 276" fill="none" stroke="#E86A33" stroke-width="4" stroke-linecap="round" stroke-dasharray="5 5"/>
+<circle cx="120" cy="278" r="4" fill="#E86A33"/>
+<rect x="200" y="220" width="140" height="140" rx="30" fill="#E86A33"/>
+<rect x="245" y="238" width="50" height="94" rx="8" fill="none" stroke="#FFFFFF" stroke-width="3"/>
+<g stroke="#FFFFFF" stroke-width="4" stroke-linecap="round">
+<line x1="256" y1="312" x2="284" y2="312"/><line x1="257" y1="303" x2="283" y2="303"/><line x1="259" y1="294" x2="281" y2="294"/><line x1="262" y1="285" x2="278" y2="285"/><line x1="265" y1="276" x2="275" y2="276"/>
+</g>
+<g font-family="Yu Gothic UI, Meiryo, sans-serif" font-size="13" fill="#333333" text-anchor="middle">
+<text x="110" y="190">A 継ぎ目のない層</text><text x="270" y="190">B ノズルとひとつの輪</text>
+<text x="110" y="380">C 内側へ消える継ぎ目</text><text x="270" y="380">D 手のひらの造形</text>
+</g>
+</svg>
