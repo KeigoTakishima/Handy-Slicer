@@ -315,7 +315,7 @@ private fun BasicPage(
             Box(Modifier.padding(horizontal = 16.dp)) { SmallButton("すべての変更を戻す", onResetAll) }
         }
         // the settings changed most often, here without looking through the pages
-        listOf("基本パラメータ" to BASIC_KEYS, "継ぎ目（シーム）" to SEAM_KEYS).forEach { (title, keys) ->
+        listOf("基本パラメータ" to BASIC_KEYS, "継ぎ目を目立たなくする（Handy Slicer 独自）" to HS_SEAM_KEYS, "継ぎ目（シーム）" to SEAM_KEYS).forEach { (title, keys) ->
             val defs = schema?.let { s -> keys.mapNotNull { s.options[it] } }.orEmpty()
             if (defs.isNotEmpty()) {
                 Text(
@@ -346,19 +346,25 @@ private val BASIC_KEYS = listOf(
     "nozzle_temperature",
 )
 
-/** Every seam setting (the "Seam" group of the 品質 page), Handy Slicer's own seam hiding included. */
-private val SEAM_KEYS = listOf(
-    "seam_position",
-    "seam_placement_away_from_overhangs",
-    "seam_embedded_headroom",
-    "seam_gap",
+/** Handy Slicer's own seam hiding (its own group on the 品質 page too). */
+private val HS_SEAM_KEYS = listOf(
     "seam_tuck",
     "seam_tuck_length",
     "seam_tuck_max_percent",
     "staggered_inner_seams",
     "staggered_seam_offset",
-    "inner_seam_meets_outer",
+    // inner_seam_meets_outer / inner_outer_transition_length / inner_outer_transition_flow: masked (the engine ignores them)
     "retract_inner_to_outer_wall",
+    "inner_outer_retract_extra",
+    "inner_outer_unretract",
+)
+
+/** The other seam settings (the "Seam" group of the 品質 page). */
+private val SEAM_KEYS = listOf(
+    "seam_position",
+    "seam_placement_away_from_overhangs",
+    "seam_embedded_headroom",
+    "seam_gap",
     "seam_slope_conditional",
     "scarf_angle_threshold",
     "seam_slope_entire_loop",

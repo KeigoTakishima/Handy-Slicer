@@ -81,6 +81,8 @@ fun EditorScreen(
     onSlice: ((Scene) -> Unit)? = null,
     onMonitor: (() -> Unit)? = null,
     onPrinters: (() -> Unit)? = null,
+    /** Opens the CAD part; null in the slicer-only app (no button). */
+    onCad: (() -> Unit)? = null,
     /** A printer model ([PrinterProfile.id]) to switch to (the printer registered); [onPrinterRequestDone] when done. */
     printerRequest: String? = null,
     onPrinterRequestDone: () -> Unit = {},
@@ -122,7 +124,7 @@ fun EditorScreen(
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
             Column(Modifier.fillMaxSize()) {
                 if (tool == null) {
-                    MainTopBar(state, viewModel, onSlice, onMonitor, onPrinters)
+                    MainTopBar(state, viewModel, onSlice, onMonitor, onPrinters, onCad)
                 } else {
                     TopBar {
                         Glyph(TOOL_ICONS.getValue(tool), 24.dp)
@@ -212,12 +214,13 @@ private fun selectOnly(vm: EditorViewModel, state: EditorUiState) {
 }
 
 @Composable
-private fun MainTopBar(state: EditorUiState, vm: EditorViewModel, onSlice: ((Scene) -> Unit)?, onMonitor: (() -> Unit)?, onPrinters: (() -> Unit)?) {
+private fun MainTopBar(state: EditorUiState, vm: EditorViewModel, onSlice: ((Scene) -> Unit)?, onMonitor: (() -> Unit)?, onPrinters: (() -> Unit)?, onCad: (() -> Unit)?) {
     var printerMenu by remember { mutableStateOf(false) }
     TopBar {
         TopTitle("Handy Slicer", if (state.scene.objects.isEmpty()) null else "部品 ${state.scene.objects.size} 個")
         TopIconButton("↶", "元に戻す", vm::undo, enabled = state.canUndo)
         TopIconButton("↷", "やり直す", vm::redo, enabled = state.canRedo)
+        if (onCad != null) TopIconButton("✎", "CAD で部品を作る", onCad)
         if (onMonitor != null) TopIconButton("◉", "プリンターのモニター", onMonitor)
         Box {
             TopPill(state.scene.printer.displayName + " ▾", { printerMenu = true })

@@ -16,6 +16,16 @@ private val Colors = darkColorScheme(
     surface = Color(0xFF1F2023),
     surfaceVariant = Color(0xFF2C2E33),
     onSurfaceVariant = Color(0xFFB8BCC4),
+    onBackground = Color(0xFFE4E7EC),
+    onSurface = Color(0xFFE4E7EC),
+    // neutral containers (the Material defaults are tinted purple); used by the CAD screens' cards and tiles
+    surfaceContainerLowest = Color(0xFF151618),
+    surfaceContainerLow = Color(0xFF1D1E21),
+    surfaceContainer = Color(0xFF232428),
+    surfaceContainerHigh = Color(0xFF2A2C30),
+    surfaceContainerHighest = Color(0xFF323439),
+    outline = Color(0xFF8A8F98),
+    outlineVariant = Color(0xFF3A3D44),
 )
 
 @Composable

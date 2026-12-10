@@ -32,13 +32,6 @@
 "seam_placement_away_from_overhangs",
 "seam_embedded_headroom",
 "seam_gap",
-"seam_tuck",
-"seam_tuck_length",
-"seam_tuck_max_percent",
-"staggered_inner_seams",
-"staggered_seam_offset",
-"inner_seam_meets_outer",
-"retract_inner_to_outer_wall",
 "seam_slope_conditional",
 "scarf_angle_threshold",
 "seam_slope_entire_loop",
@@ -51,6 +44,19 @@
 "seam_slope_min_length",
 "wipe_speed",
 "role_base_wipe_speed"
+]
+},
+{
+"name": "Seam hiding (Handy Slicer)",
+"keys": [
+"seam_tuck",
+"seam_tuck_length",
+"seam_tuck_max_percent",
+"staggered_inner_seams",
+"staggered_seam_offset",
+"retract_inner_to_outer_wall",
+"inner_outer_retract_extra",
+"inner_outer_unretract"
 ]
 },
 {
@@ -679,6 +685,7 @@
 }
 ],
 "ja": {
+"Seam hiding (Handy Slicer)": "継ぎ目を目立たなくする（Handy Slicer 独自）",
 " doesn't work at 100% density ": " 100%の密度では動作しません ",
 " not in range ": "範囲外 ",
 "%": "%",
@@ -2010,8 +2017,16 @@
 "Staggered inner seams": "内壁のシームをずらす",
 "Retract between inner and outer wall": "内壁→外壁の移動でリトラクト",
 "Last inner wall ends at the outer seam": "最後の内壁を外壁の始点で終える",
+"Inner to outer wall transition length": "内壁→外壁のつなぎの長さ",
+"After the inner wall printed just before the outer wall has gone all the way round, the nozzle spirals out onto the outer wall over this length and the outer wall starts there, without stopping. 0 turns the spiral off.": "外壁の直前に印刷する内壁を一周描き切ったあと、この長さで半径を少しずつ広げながら渦巻き状に外壁へ移り、そこから止まらずに外壁を書き始めます。0 にするとこの渦巻きを使いません。",
+"Inner to outer wall transition flow": "内壁→外壁のつなぎの流量",
+"Flow of the spiral from the inner wall onto the outer wall. Both walls are printed all the way round, so the spiral lies over the start of the inner wall and the end of the outer wall: keep it low so the seam does not bulge.": "内壁から外壁へ渦巻きで移る部分の吐出量です。内壁も外壁も一周描き切るので、渦巻きの部分は内壁の始まりと外壁の終わりに重なります。シームが膨らまないよう低めにしてください。",
 "Ends the inner wall printed just before the outer wall right behind the outer wall's seam, so the outer wall starts exactly where that inner wall finished, without a move along the wall. Only with the inner/outer wall order. The walls further in are still staggered.": "外壁の直前に印刷する内壁を、外壁のシームの真裏で終えます。内壁を書き終えた地点から、壁に沿った移動なしでそのまま外壁を書き始めます。壁の順序が「内壁→外壁」のときだけ効きます。それより内側の壁は引き続きずらします。",
-"Retracts on the move from the last inner wall to the start of the outer wall. Off: when the move stays inside the part, the nozzle goes straight on to the outer wall without retracting, whatever the distance, so the outer wall starts without a gap.": "最後の内壁から外壁の始点へ移るときにリトラクトします。オフにすると、移動がパーツの内側に収まる限り、距離に関係なくリトラクトせずにそのまま外壁へ進み、外壁の始まりに隙間ができにくくなります。",
+"Retracts on the move from the last inner wall to the start of the outer wall, however short the move, by the retraction length plus the extra below. Off: when the move stays inside the part, the nozzle goes straight on to the outer wall without retracting, whatever the distance, so the outer wall starts without a gap.": "最後の内壁から外壁の始点へ移るときに、移動がどれだけ短くてもリトラクトします。量は通常のリトラクト長に下の「追加量」を足したものです。オフにすると、移動がパーツの内側に収まる限り、距離に関係なくリトラクトせずにそのまま外壁へ進み、外壁の始まりに隙間ができにくくなります。",
+"Extra retraction between inner and outer wall": "内壁→外壁のリトラクト追加量",
+"Push back at the outer wall start": "外壁の書き出しで戻す量",
+"How much to push back at the start of the outer wall after the retraction between inner and outer wall, as a percentage of the normal retraction length (never more than was retracted). 100 %: the normal amount, so the extra retraction is not pushed back and the outer wall starts a little lean, which keeps its start from bulging.": "内壁→外壁のリトラクトのあと、外壁の書き出しで押し戻す量を、通常のリトラクト長に対する割合で指定します（引いた量より多くは戻しません）。100%：通常の量だけ戻すので、追加で引いた分は戻さず、外壁の書き出しがわずかに控えめになり、書き出しの膨らみを抑えます。",
+"How much more to retract on the move from the last inner wall to the outer wall, as a percentage of the normal retraction length. All of it is pushed back before the outer wall starts.": "最後の内壁から外壁へ移るときのリトラクトを、通常のリトラクト長に対して何％多くするかです。増やした分も含め、外壁を書き始める前にすべて押し戻します。",
 "Moves the seams of the inner walls back from the outer wall seam, a little more for each wall further in, so that their bulges do not stack up right behind the outer seam.": "内壁のシームを外壁のシームより手前（印刷方向と逆側）へずらします。内側の壁ほど大きくずらすので、内壁の継ぎ目の膨らみが外壁のシームの真裏に重なりません。"
 }
 }
