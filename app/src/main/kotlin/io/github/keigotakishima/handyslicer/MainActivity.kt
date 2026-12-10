@@ -54,9 +54,15 @@ class MainActivity : ComponentActivity() {
                 var printing by remember { mutableStateOf(false) }
                 var monitoring by remember { mutableStateOf(false) }
                 var settingUp by remember { mutableStateOf(false) }
+                var cad by remember { mutableStateOf(false) }
                 // the slicer's printer model follows the printer registered (at start, and when one is chosen)
                 var printerRequest by remember { mutableStateOf(if (savedInstanceState == null) defaultPrinterModel(this@MainActivity) else null) }
-                if (monitoring) {
+                if (cad && CadEntry.available) {
+                    CadEntry.Screen(
+                        onBack = { cad = false },
+                        onSendToSlicer = { files -> incoming.value = incoming.value + files.map { Uri.fromFile(it) }; cad = false },
+                    )
+                } else if (monitoring) {
                     PrinterMonitorScreen(onClose = { monitoring = false })
                 } else if (settingUp) {
                     PrinterSetupScreen(
@@ -75,6 +81,7 @@ class MainActivity : ComponentActivity() {
                         onSlice = slicer::slice,
                         onMonitor = { monitoring = true },
                         onPrinters = { settingUp = true },
+                        onCad = if (CadEntry.available) ({ cad = true }) else null,
                         printerRequest = printerRequest,
                         onPrinterRequestDone = { printerRequest = null },
                     )

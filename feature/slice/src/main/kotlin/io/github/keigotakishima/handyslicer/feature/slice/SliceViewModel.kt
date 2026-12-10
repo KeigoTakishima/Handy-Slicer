@@ -173,6 +173,8 @@ class SliceViewModel(private val app: Application) : AndroidViewModel(app) {
         val printer = PrinterProfile.ALL.firstOrNull { it.id == prefs.getString("lastPrinter", null) } ?: PrinterProfile.DEFAULT
         _preview.value = PreviewUi(printer, done.result)
         _state.value = SliceUiState.Idle
+        // seen: do not offer it again at the next start (the G-code itself stays for the preview and printing)
+        resultFile().delete()
         viewModelScope.launch {
             val parsed = withContext(Dispatchers.Default) { runCatching { Toolpaths.parse(done.result.gcode) } }
             _preview.value = _preview.value?.copy(
@@ -239,7 +241,12 @@ class SliceViewModel(private val app: Application) : AndroidViewModel(app) {
     private fun loadResult(): Boolean {
         val f = resultFile()
         if (!f.exists()) return false
-        val json = runCatching { JSONObject(f.readText()) }.getOrNull() ?: return false
+        val json = runCatching { JSONObject(f.readText()) }.getOrNull()
+        // unreadable, or its G-code is gone: nothing to offer
+        if (json == null || (json.optBoolean("ok") && !File(json.optString("gcode")).exists())) {
+            f.delete()
+            return false
+        }
         val seconds = if (startedAt > 0) (f.lastModified() - startedAt) / 1000.0 else null
         val gcode = File(json.optString("gcode"))
         // Bambu Studio's time plus the calibration it does not count
