@@ -220,7 +220,8 @@ private fun MainTopBar(state: EditorUiState, vm: EditorViewModel, onSlice: ((Sce
         TopTitle("Handy Slicer", if (state.scene.objects.isEmpty()) null else "部品 ${state.scene.objects.size} 個")
         TopIconButton("↶", "元に戻す", vm::undo, enabled = state.canUndo)
         TopIconButton("↷", "やり直す", vm::redo, enabled = state.canRedo)
-        if (onCad != null) TopIconButton("✎", "CAD で部品を作る", onCad)
+        // the CAD edition: back to the app's top (the CAD part's start screen)
+        if (onCad != null) TopIconButton("⌂", "トップに戻る", onCad)
         if (onMonitor != null) TopIconButton("◉", "プリンターのモニター", onMonitor)
         Box {
             TopPill(state.scene.printer.displayName + " ▾", { printerMenu = true })

@@ -46,6 +46,15 @@ data class OrbitCamera(
     fun orbit(dYaw: Float, dPitch: Float) =
         copy(yawDegrees = yawDegrees + dYaw, pitchDegrees = (pitchDegrees + dPitch).coerceIn(-89f, 89.5f))
 
+    /** The same direction, framing [b] (its bounding sphere) in a view of [aspect] (width / height). */
+    fun fit(b: io.github.keigotakishima.handyslicer.core.math.Aabb, aspect: Float): OrbitCamera {
+        val fovY = Math.toRadians(fovDegrees.toDouble())
+        val fovX = 2.0 * kotlin.math.atan(kotlin.math.tan(fovY / 2.0) * aspect.coerceIn(0.2f, 5f))
+        val r = (b.size.length() / 2f).coerceAtLeast(5f)
+        val d = (r * 1.12 / kotlin.math.sin(kotlin.math.min(fovX, fovY) / 2.0)).toFloat()
+        return copy(target = b.center, distance = d.coerceIn(20f, 5000f))
+    }
+
     fun zoom(factor: Float) = copy(distance = (distance * factor).coerceIn(20f, 5000f))
 
     /** 画面上で (dxPx, dyPx) ずらした分だけ注視点を動かす。 */

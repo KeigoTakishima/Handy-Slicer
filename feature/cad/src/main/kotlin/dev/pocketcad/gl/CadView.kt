@@ -427,6 +427,16 @@ class CadView(context: Context) : GLSurfaceView(context) {
     /** ▲ ▼ ◀ ▶ of the view cube (0..3): from the nearest face view, 90° about the screen's axis towards that side. */
     fun stepView(dir: Int) { val (e, u) = renderer.camera.stepFrame(dir); animateTo(e, u) }
 
+    /**
+     * Looks straight at sketch plane [pl] from the view as it is now: from the side of the plane the eye is on, with
+     * the plane axis (±X / ±Y) nearest the screen's present up as up, so the turn is the smallest one.
+     */
+    fun lookAtSketch(pl: dev.pocketcad.model.Plane) {
+        val cam = renderer.camera
+        val (e, u) = Camera.sketchFrame(cam.eyeDir(), cam.upDir(), pl.n, pl.u, pl.v)
+        animateTo(e, u)
+    }
+
     /** Looks straight at a plane facing [n] (screen up = the plane's Y, see [Plane.facing]). */
     fun lookAlong(n: DoubleArray) {
         val (y, p) = Camera.anglesFacing(n)
@@ -912,6 +922,23 @@ class Camera {
             return norm(turn(e0)) to norm(turn(u0))
         }
 
+        /**
+         * The view straight at a plane (normal [n], axes [pu], [pv]) nearest the view (eye [e0], up [u0]): the eye on
+         * the side of the plane it is on now, up the plane axis (±pu / ±pv) nearest [u0] (or, when the screen's up
+         * is square to the plane, nearest the direction away from the eye).
+         */
+        fun sketchFrame(e0: FloatArray, u0: FloatArray, n: DoubleArray, pu: DoubleArray, pv: DoubleArray): Pair<FloatArray, FloatArray> {
+            fun f(a: DoubleArray) = norm(floatArrayOf(a[0].toFloat(), a[1].toFloat(), a[2].toFloat()))
+            fun dot(a: FloatArray, b: FloatArray) = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+            val nn = f(n)
+            val e = if (dot(nn, e0) >= 0f) nn else floatArrayOf(-nn[0], -nn[1], -nn[2])
+            val axes = listOf(f(pu), f(pv)).flatMap { listOf(it, floatArrayOf(-it[0], -it[1], -it[2])) }
+            // the screen's up, or (seen edge-on) the far side, flattened onto the plane
+            val ref = if (abs(dot(u0, nn)) < 0.999f) u0 else floatArrayOf(-e0[0], -e0[1], -e0[2])
+            val up = axes.maxBy { dot(it, ref) }
+            return e to up
+        }
+
         /** (yaw, pitch) looking straight at a plane facing [n], its Y up on screen. */
         fun anglesFacing(n: DoubleArray): Pair<Float, Float> {
             val l = sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).coerceAtLeast(1e-12)
@@ -1372,11 +1399,11 @@ class CadRenderer : GLSurfaceView.Renderer {
                 GLES20.glColorMask(true, true, true, true)
                 GLES20.glStencilFunc(GLES20.GL_NOTEQUAL, 0, 0xff)
                 GLES20.glStencilOp(GLES20.GL_KEEP, GLES20.GL_KEEP, GLES20.GL_ZERO)
-                lines(fill, GLES20.GL_TRIANGLES, 1f, 0.30f, 0.85f, 0.50f, 0.28f, true)
+                lines(fill, GLES20.GL_TRIANGLES, 1f, 0.45f, 0.90f, 0.60f, 0.10f, true)
                 GLES20.glDepthMask(true)
                 GLES20.glDisable(GLES20.GL_STENCIL_TEST)
             }
-            lines(edge, GLES20.GL_LINES, 3f, 0.49f, 0.88f, 0.63f, 1f, true)
+            lines(edge, GLES20.GL_LINES, 2f, 0.49f, 0.88f, 0.63f, 0.45f, true)
             GLES20.glDepthFunc(GLES20.GL_LESS)
         }
         // 中空化: the faces left open filled orange, the others outlined light blue (tap a face to change it)

@@ -102,6 +102,62 @@ class PlateView(context: Context) : GLSurfaceView(context) {
     private fun pushFrame() {
         renderer.frame = RenderFrame(scene, selectedId, camera, outsideIds, preview)
         requestRender()
+        onAngles?.invoke(camera.yawDegrees, camera.pitchDegrees)
+    }
+
+    // ---- the view cube's moves (as in the CAD part) ----
+
+    /** The camera's (yaw, pitch) whenever it changes (on the main thread), for the view cube. */
+    var onAngles: ((Float, Float) -> Unit)? = null
+    private var anim: android.animation.ValueAnimator? = null
+
+    /** Turns smoothly to look from (yaw, pitch), the shorter way round. */
+    fun animateTo(yaw: Float, pitch: Float) {
+        anim?.cancel()
+        val y0 = camera.yawDegrees
+        val p0 = camera.pitchDegrees
+        var dy = (yaw - y0) % 360f
+        if (dy > 180f) dy -= 360f
+        if (dy < -180f) dy += 360f
+        val p1 = pitch.coerceIn(-89f, 89.5f)
+        cameraTouched = true
+        anim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 260
+            interpolator = android.view.animation.DecelerateInterpolator()
+            addUpdateListener {
+                val t = it.animatedValue as Float
+                camera = camera.copy(yawDegrees = y0 + dy * t, pitchDegrees = p0 + (p1 - p0) * t)
+                pushFrame()
+            }
+            start()
+        }
+    }
+
+    private fun snappedYaw() = Math.round(camera.yawDegrees / 90f) * 90f
+    private fun snappedPitch() = when { camera.pitchDegrees > 45f -> 90f; camera.pitchDegrees < -45f -> -90f; else -> 0f }
+
+    /** ▲ ▼ ◀ ▶: 90° towards that side, from the nearest face view. */
+    fun stepView(dir: Int) {
+        val y = snappedYaw()
+        val p = snappedPitch()
+        when (dir) {
+            0 -> if (p >= 90f) animateTo(y + 180f, 0f) else animateTo(y, p + 90f)
+            1 -> if (p <= -90f) animateTo(y + 180f, 0f) else animateTo(y, p - 90f)
+            2 -> animateTo(y - 90f, 0f)
+            else -> animateTo(y + 90f, 0f)
+        }
+    }
+
+    /** ↺ ↻: 90° about the vertical axis, keeping the tilt. */
+    fun turnView(sign: Int) = animateTo(camera.yawDegrees - 90f * sign, camera.pitchDegrees)
+
+    /** 全体表示: [b] framed, the direction kept (the plate when there is nothing). */
+    fun fitView(b: io.github.keigotakishima.handyslicer.core.math.Aabb?) {
+        anim?.cancel()
+        val base = OrbitCamera.forPrinter(scene.printer, aspect = aspect)
+        camera = if (b == null || b.isEmpty) camera.copy(target = base.target, distance = base.distance) else camera.fit(b, aspect)
+        cameraTouched = true
+        pushFrame()
     }
 
     // ---- タッチ処理 ----
