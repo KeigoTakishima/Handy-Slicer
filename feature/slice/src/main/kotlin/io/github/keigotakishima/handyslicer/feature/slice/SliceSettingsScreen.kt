@@ -348,6 +348,9 @@ private val BASIC_KEYS = listOf(
 
 /** Handy Slicer's own seam hiding (its own group on the 品質 page too). */
 private val HS_SEAM_KEYS = listOf(
+    "seam_lead_in",
+    "seam_lead_in_length",
+    "seam_lead_in_overlap",
     "seam_tuck",
     "seam_tuck_length",
     "seam_tuck_max_percent",

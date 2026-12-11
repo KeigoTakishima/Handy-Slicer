@@ -175,7 +175,7 @@ fun EditorScreen(vm: EditorViewModel, onBack: () -> Unit, onPrint: () -> Unit = 
     val sketchFace = st.sketch?.face?.id
     LaunchedEffect(sketchFace, cadView) {
         val pl = st.sketch?.face?.plane ?: return@LaunchedEffect
-        cadView?.let { it.fitView(); it.lookAlong(pl.n) }
+        cadView?.let { it.fitView(); it.lookAtSketch(pl) }
     }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -942,7 +942,7 @@ private fun ViewArea(
         }
         val session = st.session
         if (session != null && sel != null) {
-            ValuePill(st, project, sel, modes, Modifier.align(Alignment.TopCenter).padding(top = 8.dp))
+            if (modes.isNotEmpty()) ValuePill(st, project, sel, modes, Modifier.align(Alignment.TopCenter).padding(top = 8.dp))
             ModeStrip(vm, modes, st.activeParam, stepPx, onPickStart = ::pickStart, onPick = ::pickTo,
                 onPickEnd = { picking = false }, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 6.dp, top = 120.dp))  // 1.41: below the view cube
             if (picking) ModePicker(sel, modes, st.activeParam, Modifier.align(Alignment.Center))
@@ -1314,6 +1314,21 @@ private fun ToolPanel(vm: EditorViewModel, st: EditorState, project: Project, s:
                 Text("3D の ○ をタップ", fontSize = 11.sp, color = HINT)
             }
         }
+        if (f.type == "sweep") {
+            // 1.60 the sketches it starts (入口) and ends (出口) at
+            val cands = vm.sweepCandidates(project, idx)
+            for ((exit, title) in listOf(false to "入口", true to "出口")) {
+                val cur = f.str[if (exit) dev.pocketcad.model.SK2REF_KEY else SKREF_KEY] ?: ""
+                ChipRow(title) {
+                    for (j in cands) {
+                        val g = project.features[j]
+                        val name = "#${j + 1} スケッチ"
+                        FilterChip(selected = g.id == cur, onClick = { vm.setSweepEnd(exit, g.id) }, label = { Text(name) },
+                            modifier = Modifier.semantics { contentDescription = "スイープの$title $name" })
+                    }
+                }
+            }
+        }
         if (key == POS) {
             // what the position is measured from: the origin, the centre of a circle, or another feature
             val cur = if (project.refBroken(idx)) -1 else project.indexOfId(f.refId)
@@ -1367,7 +1382,9 @@ private fun ToolPanel(vm: EditorViewModel, st: EditorState, project: Project, s:
             RoundAction(check = false, onClick = vm::cancelTool)
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 Box {
-                    ActionPill(modes.firstOrNull { it.key == key }?.label ?: "", if (key == POS) "" else valueText(f, key)) { menu = true }
+                    // スイープ has no value of its own: just its name
+                    if (modes.isEmpty()) Text(CadTools.nameOf(f), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    else ActionPill(modes.firstOrNull { it.key == key }?.label ?: "", if (key == POS) "" else valueText(f, key)) { menu = true }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         for (m in modes) {
                             DropdownMenuItem(

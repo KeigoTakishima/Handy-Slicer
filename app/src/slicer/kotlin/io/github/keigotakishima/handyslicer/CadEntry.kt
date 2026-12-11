@@ -9,5 +9,5 @@ object CadEntry {
 
     @Suppress("UNUSED_PARAMETER")
     @Composable
-    fun Screen(onBack: () -> Unit, onSendToSlicer: (List<File>) -> Unit) = Unit
+    fun Screen(onSendToSlicer: (List<File>) -> Unit, onMonitor: () -> Unit) = Unit
 }

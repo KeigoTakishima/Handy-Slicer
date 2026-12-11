@@ -4,15 +4,18 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.content.IntentCompat
 import io.github.keigotakishima.handyslicer.feature.editor.EditorScreen
@@ -20,6 +23,7 @@ import io.github.keigotakishima.handyslicer.feature.slice.PrinterMonitorScreen
 import io.github.keigotakishima.handyslicer.feature.slice.PrintScreen
 import io.github.keigotakishima.handyslicer.feature.slice.PrinterSetupScreen
 import io.github.keigotakishima.handyslicer.feature.slice.defaultPrinterModel
+import io.github.keigotakishima.handyslicer.feature.slice.defaultPrinterName
 import io.github.keigotakishima.handyslicer.feature.slice.SlicePreviewScreen
 import io.github.keigotakishima.handyslicer.feature.slice.rememberSliceController
 
@@ -54,19 +58,29 @@ class MainActivity : ComponentActivity() {
                 var printing by remember { mutableStateOf(false) }
                 var monitoring by remember { mutableStateOf(false) }
                 var settingUp by remember { mutableStateOf(false) }
-                var cad by remember { mutableStateOf(false) }
+                // the CAD edition starts at the CAD part (files handed in from other apps go to the plate)
+                var cad by rememberSaveable { mutableStateOf(CadEntry.available && incoming.value.isEmpty()) }
+                // the monitor or the printer setup opened from the CAD part: closing it goes back there
+                var backToCad by rememberSaveable { mutableStateOf(false) }
+                val files = incoming.value
+                LaunchedEffect(files) { if (files.isNotEmpty()) cad = false }
+                fun closeToCad() { if (backToCad) { backToCad = false; cad = true } }
                 // the slicer's printer model follows the printer registered (at start, and when one is chosen)
                 var printerRequest by remember { mutableStateOf(if (savedInstanceState == null) defaultPrinterModel(this@MainActivity) else null) }
                 if (cad && CadEntry.available) {
                     CadEntry.Screen(
-                        onBack = { cad = false },
                         onSendToSlicer = { files -> incoming.value = incoming.value + files.map { Uri.fromFile(it) }; cad = false },
+                        // no printer yet: register one first
+                        onMonitor = {
+                            if (defaultPrinterName(this@MainActivity) != null) monitoring = true else settingUp = true
+                            backToCad = true; cad = false
+                        },
                     )
                 } else if (monitoring) {
-                    PrinterMonitorScreen(onClose = { monitoring = false })
+                    PrinterMonitorScreen(onClose = { monitoring = false; closeToCad() })
                 } else if (settingUp) {
                     PrinterSetupScreen(
-                        onClose = { settingUp = false },
+                        onClose = { settingUp = false; closeToCad() },
                         onUse = { printerRequest = it },
                         onMonitor = { settingUp = false; monitoring = true },
                     )
@@ -75,6 +89,8 @@ class MainActivity : ComponentActivity() {
                 } else if (shown != null) {
                     SlicePreviewScreen(shown, onClose = slicer::closePreview, onPrint = { printing = true })
                 } else {
+                    // the CAD edition: back from the plate goes to the CAD part (its start screen)
+                    BackHandler(enabled = CadEntry.available) { cad = true }
                     EditorScreen(
                         incoming = incoming.value,
                         onIncomingConsumed = { incoming.value = emptyList() },

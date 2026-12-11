@@ -62,10 +62,11 @@ import java.util.Locale
 /**
  * The CAD part of Handy Slicer (from PocketCAD): parts, assemblies and their editors. Printing goes through Handy
  * Slicer: the parts are written as STL and handed to [onSendToSlicer], which puts them on the slicer's plate.
- * [onBack] leaves the CAD part (back to the slicer).
+ * Its start screen is the app's top (新規作成 / 読み込み / スライス / プリンター): everything else goes back to it,
+ * and the back key there leaves the app. [onMonitor] opens the printer's monitor.
  */
 @Composable
-fun CadApp(onBack: () -> Unit, onSendToSlicer: (List<java.io.File>) -> Unit) {
+fun CadApp(onSendToSlicer: (List<java.io.File>) -> Unit, onMonitor: () -> Unit = {}) {
     val vm: EditorViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val ctx = LocalContext.current
     remember { dev.pocketcad.model.ImportFiles.dir = java.io.File(ctx.filesDir, "imports").apply { mkdirs() }.path }
@@ -114,10 +115,18 @@ fun CadApp(onBack: () -> Unit, onSendToSlicer: (List<java.io.File>) -> Unit) {
         return
     }
     if (id == null) {
-        BackHandler { onBack() }
         ProjectListScreen(onOpen = { pid -> vm.open(pid); fromAsm = false; openId = pid }, onOpenAssembly = { aid -> openAsm = aid },
             showAssemblies = showAssemblies, onKind = { showAssemblies = it },
-            onPrint = { ids -> val store = ProjectStore(ctx); send(ids.mapNotNull { store.load(it) }) }, onMonitor = onBack)
+            onPrint = { ids -> val store = ProjectStore(ctx); send(ids.mapNotNull { store.load(it) }) },
+            onPrinter = onMonitor,
+            // 読み込み (STEP / STL): a new part named after the file, made of it (a 読み込み feature), opened to place and size it
+            onImport = { uri, shown ->
+                val p = dev.pocketcad.data.Templates.create(0, shown.substringBeforeLast('.').ifBlank { "読み込み" })
+                ProjectStore(ctx).save(p)
+                showAssemblies = false
+                vm.open(p.id); fromAsm = false; openId = p.id
+                vm.importFile(uri)
+            })
     } else {
         androidx.compose.runtime.LaunchedEffect(id) {
             if (vm.state.value.project?.id != id) vm.open(id) // e.g. after the process was recreated
@@ -169,7 +178,8 @@ private enum class ListKind { PARTS, ASSEMBLIES }
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun ProjectListScreen(onOpen: (String) -> Unit, onOpenAssembly: (String) -> Unit = {}, showAssemblies: Boolean = false, onKind: (Boolean) -> Unit = {},
-                      onPrint: (List<String>) -> Unit = {}, onMonitor: () -> Unit = {}) {
+                      onPrint: (List<String>) -> Unit = {}, onPrinter: () -> Unit = {},
+                      onImport: (android.net.Uri, String) -> Unit = { _, _ -> }) {
     val context = LocalContext.current
     val store = remember { ProjectStore(context) }
     val asmStore = remember { AssemblyStore(context) }
@@ -191,6 +201,24 @@ fun ProjectListScreen(onOpen: (String) -> Unit, onOpenAssembly: (String) -> Unit
     // 3D 印刷: choosing the parts to put on the plate (in order of the taps)
     var choosing by rememberSaveable { mutableStateOf(false) }
     var chosen by remember { mutableStateOf(listOf<String>()) }
+    BackHandler(enabled = choosing) { choosing = false; chosen = emptyList() }
+    // 読み込み: the STEP / STL file picked from the phone
+    var importError by remember { mutableStateOf<String?>(null) }
+    val importPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        var shown = ""
+        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0)?.let { shown = it }
+        }
+        if (shown.substringAfterLast('.', "").lowercase() !in dev.pocketcad.model.ImportFiles.extensions)
+            importError = "STEP (.step / .stp) か STL (.stl) のファイルを選んでください"
+        else onImport(uri, shown)
+    }
+    importError?.let { e ->
+        AlertDialog(onDismissRequest = { importError = null }, title = { Text("読み込めません") }, text = { Text(e) },
+            confirmButton = { TextButton(onClick = { importError = null }) { Text("閉じる") } })
+    }
 
     // preview images: made in the background for what has none or changed since
     androidx.compose.runtime.LaunchedEffect(projects, assemblies) {
@@ -233,7 +261,10 @@ fun ProjectListScreen(onOpen: (String) -> Unit, onOpenAssembly: (String) -> Unit
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Handy Slicer CAD") }, navigationIcon = { TextButton(onClick = onMonitor) { Text("←", fontSize = 20.sp) } }) },
+        // the top of the app: nothing to go back to, except from choosing the parts for スライス
+        topBar = { TopAppBar(title = { Text("Handy Slicer CAD") }, navigationIcon = {
+            if (choosing) TextButton(onClick = { choosing = false; chosen = emptyList() },
+                modifier = Modifier.semantics { contentDescription = "選ぶのをやめる" }) { Text("←", fontSize = 20.sp) } }) },
         bottomBar = {
             if (choosing) androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -263,13 +294,20 @@ fun ProjectListScreen(onOpen: (String) -> Unit, onOpenAssembly: (String) -> Unit
                     }
                 }
             }
-            if (!choosing) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HomeTile("＋", "＋ 新規作成", if (kind == ListKind.PARTS) "部品を作る" else "アセンブリを作る", "新規作成", true) { creating = true }
-                HomeTile("▦", "スライス", "部品をプレートへ", "スライサーへ送る (部品を選ぶ)", projects.isNotEmpty()) {
-                    if (kind != ListKind.PARTS) onKind(false)
-                    choosing = true; chosen = emptyList()
+            if (!choosing) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HomeTile("＋", "＋ 新規作成", if (kind == ListKind.PARTS) "部品を作る" else "アセンブリを作る", "新規作成", true) { creating = true }
+                    HomeTile("⇩", "読み込み", "STEP・STL から部品", "STEP / STL を読み込む", true) {
+                        importPicker.launch(arrayOf("*/*"))
+                    }
                 }
-                HomeTile("◧", "スライサー", "プレートに戻る", "スライサーに戻る", true, onMonitor)
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HomeTile("▦", "スライス", "部品をプレートへ", "スライサーへ送る (部品を選ぶ)", projects.isNotEmpty()) {
+                        if (kind != ListKind.PARTS) onKind(false)
+                        choosing = true; chosen = emptyList()
+                    }
+                    HomeTile("◉", "プリンター", "状態・印刷のモニター", "プリンターのモニター", true, onPrinter)
+                }
             }
             if (kind == ListKind.PARTS) {
                 if (choosing) Text("プレートに載せる部品をタップして選んでください (複数可)", fontSize = 13.sp, color = Color.Gray,

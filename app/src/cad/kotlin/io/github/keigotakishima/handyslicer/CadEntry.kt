@@ -8,7 +8,7 @@ object CadEntry {
     const val available = true
 
     @Composable
-    fun Screen(onBack: () -> Unit, onSendToSlicer: (List<File>) -> Unit) {
-        dev.pocketcad.ui.CadApp(onBack = onBack, onSendToSlicer = onSendToSlicer)
+    fun Screen(onSendToSlicer: (List<File>) -> Unit, onMonitor: () -> Unit) {
+        dev.pocketcad.ui.CadApp(onSendToSlicer = onSendToSlicer, onMonitor = onMonitor)
     }
 }

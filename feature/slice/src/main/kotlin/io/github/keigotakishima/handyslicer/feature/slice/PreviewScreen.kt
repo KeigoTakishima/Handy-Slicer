@@ -32,6 +32,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -66,7 +69,7 @@ fun SlicePreviewScreen(preview: PreviewUi, onClose: () -> Unit, onPrint: (() -> 
     var hidden by remember { mutableStateOf(setOf(ToolpathFeature.TRAVEL)) }
     var view by remember { mutableStateOf<PlateView?>(null) }
     var legend by remember { mutableStateOf(false) }
-    var viewMenu by remember { mutableStateOf(false) }
+    val angles = remember { CamAngles() }
     var typing by remember { mutableStateOf(false) }
     var single by remember { mutableStateOf(false) }
     // the move within the layer (index among its moves); -1: the whole layer
@@ -103,18 +106,20 @@ fun SlicePreviewScreen(preview: PreviewUi, onClose: () -> Unit, onPrint: (() -> 
                     factory = { ctx ->
                         PlateView(ctx).also {
                             it.objectDragEnabled = false
+                            it.onAngles = { y, p -> angles.yaw = y; angles.pitch = p }
                             it.setContent(Scene(printer = preview.printer), null, emptySet())
                             view = it
                         }
                     },
                 )
-                Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
-                    TopIconButton("⌖", "視点", { viewMenu = true })
-                    DropdownMenu(expanded = viewMenu, onDismissRequest = { viewMenu = false }) {
-                        for ((p, label) in listOf(ViewPreset.ISO to "斜め", ViewPreset.TOP to "上", ViewPreset.FRONT to "前", ViewPreset.LEFT to "左", ViewPreset.RIGHT to "右")) {
-                            DropdownMenuItem(text = { Text(label) }, onClick = { view?.showPreset(p); viewMenu = false })
-                        }
-                    }
+                // the view cube (as in the CAD part): tap a face to look from there; ⌂ home view, 全体 frames the print
+                Box(Modifier.align(Alignment.TopEnd).padding(6.dp)) {
+                    LiveViewCube(angles,
+                        onView = { y, p -> view?.animateTo(y, p) },
+                        onStep = { view?.stepView(it) },
+                        onTurn = { view?.turnView(it) })
+                    CubeButton("⌂", "ホームビュー", Modifier.align(Alignment.BottomStart).padding(1.dp)) { view?.showPreset(ViewPreset.ISO) }
+                    CubeButton("全体", "全体表示", Modifier.align(Alignment.BottomEnd).padding(1.dp)) { view?.fitView(toolpaths?.bounds) }
                 }
                 when {
                     preview.error != null -> Text(
@@ -225,4 +230,13 @@ fun SlicePreviewScreen(preview: PreviewUi, onClose: () -> Unit, onPrint: (() -> 
             }
         }
     }
+}
+
+/** ⌂ / 全体 on the view cube's corners. */
+@Composable
+internal fun CubeButton(label: String, desc: String, modifier: Modifier, onClick: () -> Unit) {
+    Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick)
+            .semantics { contentDescription = desc }
+            .padding(horizontal = 5.dp, vertical = 4.dp))
 }

@@ -29,6 +29,11 @@
 #include <BRepLib_ToolTriangulatedShape.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRepOffsetAPI_MakeThickSolid.hxx>
+#include <BRepOffsetAPI_ThruSections.hxx>
+#include <Geom_BezierCurve.hxx>
+#include <NCollection_Array1.hxx>
+#include <BRepOffsetAPI_MakePipeShell.hxx>
+#include <gp_Ax3.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCone.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
@@ -357,6 +362,125 @@ TopoDS_Shape makeProfileRevol(const std::string& prof, const std::string& axis, 
   return unify(out);
 }
 
+// 1.60 スイープ ---------------------------------------------------------------
+// a sketch plane "ox,oy,oz,ux,uy,uz,vx,vy,vz" (world): the displacement from the XY plane onto it, and its normal
+gp_Trsf planeTrsf(const std::string& pl, gp_Dir* normal = nullptr) {
+  auto t = split(pl, ',');
+  double v[9];
+  if (t.size() != 9) throw UserError{"スケッチの面を読めません"};
+  for (int i = 0; i < 9; ++i)
+    if (!parseNumber(trim(t[i]), v[i])) throw UserError{"スケッチの面を読めません"};
+  gp_Vec u(v[3], v[4], v[5]), w(v[6], v[7], v[8]);
+  gp_Vec n = u.Crossed(w);
+  if (u.Magnitude() < 1e-9 || n.Magnitude() < 1e-9) throw UserError{"スケッチの面を読めません"};
+  gp_Ax3 ax(gp_Pnt(v[0], v[1], v[2]), gp_Dir(n), gp_Dir(u));
+  if (normal) *normal = gp_Dir(n);
+  gp_Trsf tr;
+  tr.SetDisplacement(gp_Ax3(gp::XOY()), ax);
+  return tr;
+}
+
+// a profile loop laid on its plane (world)
+TopoDS_Face placedFace(const std::string& loop, const gp_Trsf& onPlane) {
+  return TopoDS::Face(BRepBuilderAPI_Transform(makeLoopFace(loop), onPlane, true).Shape());
+}
+
+gp_Pnt sectionCentre(const TopoDS_Face& f) {
+  GProp_GProps g;
+  BRepGProp::SurfaceProperties(f, g);
+  return g.CentreOfMass();
+}
+
+// the S curve from a (leaving along ta) to b (arriving along tb): a cubic Bézier whose inner poles are k times
+// the distance from the ends (k = 0: a straight line)
+TopoDS_Wire sCurve(const gp_Pnt& a, const gp_Vec& ta, const gp_Pnt& b, const gp_Vec& tb, double k) {
+  double L = a.Distance(b);
+  if (L < 1e-6) throw UserError{"入口と出口の断面が同じ位置にあります"};
+  if (k < 1e-6) return BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(a, b).Edge()).Wire();
+  NCollection_Array1<gp_Pnt> poles(1, 4);
+  poles(1) = a;
+  poles(2) = a.Translated(ta * (k * L));
+  poles(3) = b.Translated(tb * (-k * L));
+  poles(4) = b;
+  Handle(Geom_BezierCurve) c = new Geom_BezierCurve(poles);
+  return BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(c).Edge()).Wire();
+}
+
+// the outer wire of a face, turned so that it goes round the way of travel t (both ends alike, so it does not twist)
+TopoDS_Wire sectionWire(const TopoDS_Face& f, const gp_Dir& n, const gp_Vec& t) {
+  TopoDS_Wire w = BRepTools::OuterWire(f);
+  if (gp_Vec(n).Dot(t) < 0) w.Reverse();
+  return w;
+}
+
+// one section at each end of the spine; without a good pipe, a straight loft between them
+TopoDS_Shape pipe2(const TopoDS_Wire& wa, const TopoDS_Wire& wb, const TopoDS_Wire& spine) {
+  TopoDS_Shape out;
+  try {
+    BRepOffsetAPI_MakePipeShell ps(spine);
+    ps.SetMode(false);  // corrected Frenet: no flip where the S turns over
+    ps.Add(wa, false, false);
+    ps.Add(wb, false, false);
+    ps.Build();
+    if (ps.IsDone() && ps.MakeSolid()) out = ps.Shape();
+  } catch (const Standard_Failure&) {
+    out.Nullify();
+  }
+  if (out.IsNull() || !BRepCheck_Analyzer(out).IsValid()) {
+    BRepOffsetAPI_ThruSections loft(true, false);
+    loft.AddWire(wa);
+    loft.AddWire(wb);
+    loft.Build();
+    if (!loft.IsDone()) throw UserError{"スイープできませんでした (断面の形・大きさや S字の強さを確認してください)"};
+    out = loft.Shape();
+  }
+  GProp_GProps g;
+  BRepGProp::VolumeProperties(out, g);
+  if (std::fabs(g.Mass()) < 1e-9) throw UserError{"スイープの結果が空です"};
+  if (g.Mass() < 0) out.Reverse();
+  return out;
+}
+
+// 入口 profiles (prof on plane spl) to 出口 profiles (prof2 on spl2): region i to region i, each along its own S curve
+TopoDS_Shape makeSweep(const Feature& f) {
+  gp_Dir n1, n2;
+  gp_Trsf t1 = planeTrsf(f.s("spl"), &n1);
+  gp_Trsf t2 = planeTrsf(f.s("spl2"), &n2);
+  auto regions = [](const std::string& p) {
+    std::vector<std::string> r;
+    for (const std::string& q : split(p, '/')) if (!trim(q).empty()) r.push_back(q);
+    return r;
+  };
+  auto r1 = regions(f.s("prof")), r2 = regions(f.s("prof2"));
+  if (r1.empty()) throw UserError{"入口の断面 (閉じた形) がありません"};
+  if (r2.empty()) throw UserError{"出口の断面がありません。入口とは別のスケッチに閉じた形を描いて、出口に選んでください"};
+  if (r1.size() != r2.size()) throw UserError{"入口と出口の断面の数をそろえてください"};
+  double k = f.n("s", 50) / 100.0;
+  if (k < 0) throw UserError{"S字の強さは 0 以上にしてください"};
+  TopoDS_Shape out;
+  bool has = false;
+  for (size_t i = 0; i < r1.size(); ++i) {
+    auto l1 = split(r1[i], '&'), l2 = split(r2[i], '&');
+    if (l1.size() != l2.size()) throw UserError{"入口と出口の断面の穴の数をそろえてください"};
+    TopoDS_Face fa = placedFace(l1[0], t1), fb = placedFace(l2[0], t2);
+    gp_Pnt ca = sectionCentre(fa), cb = sectionCentre(fb);
+    // each end leaves / is reached square to its sketch, the way that heads for the other end
+    gp_Vec d(ca, cb);
+    gp_Vec ta(n1), tb(n2);
+    if (ta.Dot(d) < 0) ta.Reverse();
+    if (tb.Dot(d) < 0) tb.Reverse();
+    TopoDS_Wire spine = sCurve(ca, ta, cb, tb, k);
+    TopoDS_Shape solid = pipe2(sectionWire(fa, n1, ta), sectionWire(fb, n2, tb), spine);
+    for (size_t h = 1; h < l1.size(); ++h) {
+      TopoDS_Face ha = placedFace(l1[h], t1), hb = placedFace(l2[h], t2);
+      solid = BRepAlgoAPI_Cut(solid, pipe2(sectionWire(ha, n1, ta), sectionWire(hb, n2, tb), spine)).Shape();
+    }
+    out = has ? BRepAlgoAPI_Fuse(out, solid).Shape() : solid;
+    has = true;
+  }
+  return unify(out);
+}
+
 // sketch profiles: regions "/", loops "&" (outer first, then holes)
 TopoDS_Shape makeProfilePrism(const std::string& prof, double h) {
   TopoDS_Shape out;
@@ -381,7 +505,7 @@ TopoDS_Shape makeProfilePrism(const std::string& prof, double h) {
 
 bool isPrimitive(const std::string& t) {
   return t == "box" || t == "cylinder" || t == "sphere" || t == "cone" || t == "torus" ||
-         t == "polygon" || t == "slot" || t == "tube" || t == "sketch" || t == "revolve" || t == "import";
+         t == "polygon" || t == "slot" || t == "tube" || t == "sketch" || t == "revolve" || t == "sweep" || t == "import";
 }
 
 TopoDS_Shape makePrimitive(const Feature& f) {
@@ -466,6 +590,7 @@ TopoDS_Shape makePrimitive(const Feature& f) {
     sc.SetScale(gp_Pnt(0, 0, 0), k);
     return BRepBuilderAPI_Transform(s, sc * mv, true).Shape();
   }
+  if (t == "sweep") return makeSweep(f);
   if (t == "revolve") {
     double deg = f.n("ang", 360);
     if (!(deg > 0 && deg <= 360)) throw UserError{"回転の角度は 0 より大きく 360 以下にしてください"};

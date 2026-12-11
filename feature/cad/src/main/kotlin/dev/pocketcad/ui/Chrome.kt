@@ -213,6 +213,12 @@ private fun DrawScope.drawGlyph(id: String) {
             drawArc(Accent, 200f, 280f, false, o(4f, 8f), Size(16f * u, 8f * u), style = line)
             drawPath(path { m(17.5f, 7.2f); l(20.5f, 8.6f); l(18f, 11f) }, Accent, style = line)
         }
+        "sweep" -> {
+            // a round section following a bent path
+            drawPath(path { m(3f, 20f); l(10f, 20f); quadraticTo(17f * u, 20f * u, 17f * u, 13f * u); l(17f, 5f) }, Accent, style = line)
+            oval(1f, 17f, 5f, 23f)
+            oval(14f, 3f, 20f, 7f)
+        }
         "extrude" -> {
             drawPath(path { m(4f, 17f); l(9f, 14f); l(20f, 14f); l(15f, 17f); close(); m(4f, 17f); l(4f, 20f); l(15f, 20f); l(20f, 17f); l(20f, 14f); m(15f, 17f); l(15f, 20f) }, Ink, style = line)
             drawPath(path { m(12f, 11f); l(12f, 3f); m(9f, 6f); l(12f, 3f); l(15f, 6f) }, Accent, style = line)

@@ -411,6 +411,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (tool.id == "pattern") return startPattern(tool)
         if (tool.id == "measure") return startMeasure()
         if (tool.id == "extrude" || tool.id == "revolve") return startExtrude(tool)
+        if (tool.id == "sweep") return startSweep(tool)
         // 1.40: a sketch of an empty part also asks for its plane (XY / YZ / ZX, with an オフセット)
         if (p.features.isEmpty() && !tool.isSketch) {
             val ground = faces(tool).firstOrNull() ?: return
@@ -616,6 +617,47 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             activeParam = if (revolve) "ang" else "h") }
     }
 
+    // ---------- 1.60 スイープ: from the profiles of one sketch (入口) to those of another (出口) along an S curve ----------
+    /** Sketches a スイープ at [idx] can start or end at: closed shapes before it, not used by another feature. */
+    fun sweepCandidates(p: Project, idx: Int): List<Int> = (0 until minOf(idx, p.features.size)).filter { j ->
+        val g = p.features[j]
+        g.type == "sk" && g.enabled && g.sketch()?.regions()?.isNotEmpty() == true && p.usersOf(j).all { it == idx }
+    }
+
+    private fun startSweep(tool: CadTool) {
+        val p = _state.value.project ?: return
+        val cands = sweepCandidates(p, p.features.size)
+        if (cands.size < 2) {
+            _state.update { it.copy(message = "スイープには断面のスケッチが 2 つ要ります。入口と出口の閉じた形 (円・長方形など) を別々の面にスケッチしてください") }
+            return
+        }
+        // the two newest: the older one is 入口, the newer 出口
+        val a = p.features[cands[cands.size - 2]]; val b = p.features[cands.last()]
+        fun outer(g: Feature) = pointsText(g.sketch()!!.regions().filter { it.depth % 2 == 0 }.map { it.interiorPoint() })
+        val f = Feature.create("sweep", mapOf("s" to 50.0), mapOf("op" to "add", SKREF_KEY to a.id, PSEL_KEY to outer(a),
+            dev.pocketcad.model.SK2REF_KEY to b.id, dev.pocketcad.model.PSEL2_KEY to outer(b)))
+        lastEditKey = null
+        commit(p.copy(features = p.features + f), newSelected = p.features.size)
+        val sess = ToolSession(p.features.size, tool, true, p, undo.size)
+        _state.update { it.copy(session = sess, showTree = false, canUndo = false, moveMode = false, posAxis = null, activeParam = "s") }
+    }
+
+    /** The 入口 ([exit] false) or 出口 of the スイープ being changed: sketch [id], with its outer profiles (swapped if it was the other end). */
+    fun setSweepEnd(exit: Boolean, id: String) {
+        val s = _state.value.session ?: return
+        val p = _state.value.project ?: return
+        val g = p.features.getOrNull(p.indexOfId(id)) ?: return
+        val pts = pointsText(g.sketch()?.regions().orEmpty().filter { it.depth % 2 == 0 }.map { it.interiorPoint() })
+        val k1 = if (exit) dev.pocketcad.model.SK2REF_KEY else SKREF_KEY; val p1 = if (exit) dev.pocketcad.model.PSEL2_KEY else PSEL_KEY
+        val k2 = if (exit) SKREF_KEY else dev.pocketcad.model.SK2REF_KEY; val p2 = if (exit) PSEL_KEY else dev.pocketcad.model.PSEL2_KEY
+        updateFeature(s.index, null) { f ->
+            if (f.type != "sweep" || f.str[k1] == id) return@updateFeature f
+            // the sketch of the other end: the two change places
+            val swap = if (f.str[k2] == id) mapOf(k2 to (f.str[k1] ?: ""), p2 to (f.str[p1] ?: "")) else emptyMap()
+            f.copy(str = f.str + mapOf(k1 to id, p1 to pts) + swap)
+        }
+    }
+
     // ---------- パターン ----------
     /** パターン: copies of the selected shape (or the newest one that can be copied), 3 in a row along X to start with. */
     private fun startPattern(tool: CadTool) {
@@ -719,6 +761,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         for (j in 0 until s.index) {
             val g = p.features[j]
             val mine = g.id == f.str[SKREF_KEY]
+            val exitEnd = f.type == "sweep" && g.id == f.str[dev.pocketcad.model.SK2REF_KEY]
             if (!g.enabled && !mine) continue
             // 1.39: a sketch another feature is made from is not offered
             if (g.type == "sk" && !mine && p.usersOf(j).any { it != s.index }) continue
@@ -727,7 +770,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val all = sk.regions()
             if (all.isEmpty()) continue
             val pl = q.profilePlane(j) ?: Plane.level(0.0)
-            val chosen = if (mine) chosenRegions(sk, f.profilePoints(), all) else emptyList()
+            val chosen = if (mine) chosenRegions(sk, f.profilePoints(), all)
+                else if (exitEnd) chosenRegions(sk, dev.pocketcad.model.parsePoints(f.str[dev.pocketcad.model.PSEL2_KEY] ?: ""), all) else emptyList()
             all.forEachIndexed { k, r ->
                 out += ProfilePick(g.id, k, r.interiorPoint(),
                     ProfileShape(pl, listOf(r.outer.poly) + r.holes.map { it.poly }, chosen.any { it === r }, r.interiorPoint()))
@@ -745,6 +789,23 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (!f.isLinked) return
         val pr = profilesFor(st).getOrNull(index) ?: return
         val cur = f.str[SKREF_KEY] ?: ""
+        if (f.type == "sweep") {
+            // a profile of 入口 or 出口 is added or left out; other sketches are chosen in the 入口 / 出口 rows
+            val exit = pr.sketchId == f.str[dev.pocketcad.model.SK2REF_KEY]
+            if (!exit && pr.sketchId != cur) {
+                _state.update { it.copy(message = "入口・出口にするスケッチは下の「入口」「出口」で選んでください") }
+                return
+            }
+            val sk = p.profileSketch(p.indexOfId(pr.sketchId)) ?: return
+            val all = sk.regions()
+            val pk = if (exit) dev.pocketcad.model.PSEL2_KEY else PSEL_KEY
+            val chosen = chosenRegions(sk, dev.pocketcad.model.parsePoints(f.str[pk] ?: ""), all)
+            val r = all.getOrNull(pr.region) ?: return
+            val next = if (chosen.any { it === r }) chosen.filter { it !== r } else chosen + r
+            if (next.isEmpty()) { _state.update { it.copy(message = "断面を 1 つ以上選んでください") }; return }
+            updateFeature(s.index, null) { it.copy(str = it.str + (pk to pointsText(next.map { q -> q.interiorPoint() }))) }
+            return
+        }
         if (pr.sketchId != cur && f.type == "revolve") {
             // another sketch: its profile, about an axis that suits it
             val sk = p.profileSketch(p.indexOfId(pr.sketchId)) ?: return

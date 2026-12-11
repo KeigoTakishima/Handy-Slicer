@@ -49,6 +49,9 @@
 {
 "name": "Seam hiding (Handy Slicer)",
 "keys": [
+"seam_lead_in",
+"seam_lead_in_length",
+"seam_lead_in_overlap",
 "seam_tuck",
 "seam_tuck_length",
 "seam_tuck_max_percent",
@@ -2024,6 +2027,12 @@
 "Ends the inner wall printed just before the outer wall right behind the outer wall's seam, so the outer wall starts exactly where that inner wall finished, without a move along the wall. Only with the inner/outer wall order. The walls further in are still staggered.": "外壁の直前に印刷する内壁を、外壁のシームの真裏で終えます。内壁を書き終えた地点から、壁に沿った移動なしでそのまま外壁を書き始めます。壁の順序が「内壁→外壁」のときだけ効きます。それより内側の壁は引き続きずらします。",
 "Retracts on the move from the last inner wall to the start of the outer wall, however short the move, by the retraction length plus the extra below. Off: when the move stays inside the part, the nozzle goes straight on to the outer wall without retracting, whatever the distance, so the outer wall starts without a gap.": "最後の内壁から外壁の始点へ移るときに、移動がどれだけ短くてもリトラクトします。量は通常のリトラクト長に下の「追加量」を足したものです。オフにすると、移動がパーツの内側に収まる限り、距離に関係なくリトラクトせずにそのまま外壁へ進み、外壁の始まりに隙間ができにくくなります。",
 "Extra retraction between inner and outer wall": "内壁→外壁のリトラクト追加量",
+"Seam lead-in": "外壁の書き出しを内壁と重ねて始める",
+"The outer wall starts a little before its seam, overlapping the inner wall, and moves out onto its own line by the seam, the overlap falling off smoothly. Printed as part of the outer wall (same speed and flow); the retraction is pushed back where it starts. Keeps the start of the outer wall from bulging.": "外壁を書き出し点の少し手前から、内壁と重なる位置で書き始め、重なりを滑らかに減らしながら書き出し点までに外壁の線に乗せます。外壁の一部として同じ速度・流量で描き、リトラクトの戻しはその書き始めの点で行います。外壁の書き出しの膨らみを抑えます。",
+"Seam lead-in length": "重なりから外壁に乗るまでの長さ",
+"Seam lead-in overlap": "書き出しの内壁との重なり率",
+"How much the start of the outer wall overlaps the inner wall, as a percentage of the outer wall's line width. It falls off to the normal overlap by the seam.": "外壁の書き始めが内壁と重なる量を、外壁の線幅に対する割合で指定します。書き出し点までに通常の重なりへ減っていきます。",
+"How long the start of the outer wall takes to move from the overlap with the inner wall onto its own line (at most 40 % of the wall loop).": "内壁と重なった位置から外壁の線に乗るまでの長さです（最大で外壁一周の 40%）。",
 "Push back at the outer wall start": "外壁の書き出しで戻す量",
 "How much to push back at the start of the outer wall after the retraction between inner and outer wall, as a percentage of the normal retraction length (never more than was retracted). 100 %: the normal amount, so the extra retraction is not pushed back and the outer wall starts a little lean, which keeps its start from bulging.": "内壁→外壁のリトラクトのあと、外壁の書き出しで押し戻す量を、通常のリトラクト長に対する割合で指定します（引いた量より多くは戻しません）。100%：通常の量だけ戻すので、追加で引いた分は戻さず、外壁の書き出しがわずかに控えめになり、書き出しの膨らみを抑えます。",
 "How much more to retract on the move from the last inner wall to the outer wall, as a percentage of the normal retraction length. All of it is pushed back before the outer wall starts.": "最後の内壁から外壁へ移るときのリトラクトを、通常のリトラクト長に対して何％多くするかです。増やした分も含め、外壁を書き始める前にすべて押し戻します。",

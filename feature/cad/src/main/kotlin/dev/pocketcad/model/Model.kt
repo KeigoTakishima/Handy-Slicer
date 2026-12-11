@@ -107,6 +107,10 @@ object FeatureTypes {
         // profiles of a sketch turned about an axis in the sketch plane
         FeatureType("revolve", "回転",
             listOf(dims(ParamDef("ang", "角度", 360.0, ParamKind.ANGLE, 1.0)), placement(), pattern("X", "Y")), listOf(opChoice)),
+        // 1.60: from the profiles of one sketch (入口) to those of another (出口) along an S curve made from the two
+        // (it leaves and reaches each square to its sketch; S字の強さ = how far, in % of the distance between them)
+        FeatureType("sweep", "スイープ",
+            listOf(ParamGroup("スイープ", listOf(ParamDef("s", "S字の強さ (%)", 50.0, ParamKind.COUNT, 0.0)))), listOf(opChoice)),
         FeatureType("sketch", "スケッチ形状",
             listOf(dims(len("h", "高さ", 10.0)), placement(), pattern("X", "Y")), listOf(opChoice, endChoice)),
         FeatureType("hole", "穴",
@@ -191,6 +195,7 @@ data class Feature(
         }
         if (isLinked) {
             val op = when (s("op")) { "sub" -> "・切り取り"; "int" -> "・交差"; else -> "" }
+            if (type == "sweep") return "S字 ${fmt(n("s"), 0)}%$op"
             return if (type == "revolve") "角度 ${fmt(n("ang"))}°$op" else "距離 ${fmt(shown("h"))} mm$op"
         }
         val main = t.groups.first().params.take(3).joinToString(" × ") { fmt(n(it.key)) }
@@ -267,7 +272,7 @@ data class Feature(
     fun belowFace(): Double = if (symmetric) n("h") / 2 else if (goesDown) n("h") else 0.0
 
     /** A 押し出し of profiles of a sketch feature ([SKREF_KEY]); its outline and position follow that sketch. */
-    val isLinked: Boolean get() = (type == "sketch" || type == "revolve") && str[SKREF_KEY] != null
+    val isLinked: Boolean get() = (type == "sketch" || type == "revolve" || type == "sweep") && str[SKREF_KEY] != null
 
     /**
      * The height is shown and changed with a sign instead of up / down: negative goes down from the face
@@ -285,7 +290,7 @@ data class Feature(
     fun sketchPoints(): List<DoubleArray> = parsePoints(str[PTS_KEY] ?: "")
 
     /** The sketch of a sketched shape, in its own X/Y (around its reference point). */
-    fun sketch(): Sketch? = if (type != "sketch" && type != "sk" && type != "revolve") null
+    fun sketch(): Sketch? = if (type != "sketch" && type != "sk" && type != "revolve" && type != "sweep") null
     else str[SK_KEY]?.let { runCatching { Sketch.decode(it) }.getOrNull() }
         ?: sketchPoints().takeIf { it.size >= 3 }?.let { Sketch.fromPolyline(it) }
 
@@ -351,6 +356,12 @@ data class Feature(
         if (type == "revolve") {
             sb.append("|prof=").append(sketch()?.profText() ?: "").append("|axis=").append(str[AXIS_KEY] ?: "")
             if (str[FLIP_KEY] == "1") sb.append("|flip=rev")
+        }
+        if (type == "sweep") {
+            // the profiles of 入口 and 出口, each in its sketch's X/Y with its plane (world)
+            val exit = str[SK2_KEY]?.let { runCatching { Sketch.decode(it) }.getOrNull() }
+            sb.append("|prof=").append(sketch()?.profText() ?: "").append("|spl=").append((str[SPL_KEY] ?: "").removePrefix(PLANE_PREFIX))
+                .append("|prof2=").append(exit?.profText() ?: "").append("|spl2=").append((str[SPL2_KEY] ?: "").removePrefix(PLANE_PREFIX))
         }
         if (type == "import") sb.append("|file=").append(ImportFiles.path(str[IMPORT_FILE_KEY] ?: ""))
         if (type == "sketch") {
@@ -512,6 +523,18 @@ data class Project(
             val chosen = chosenRegions(sk, f.profilePoints(), all)
             if (chosen.isEmpty()) continue
             val only = sk.onlyRegions(chosen, all)
+            if (f.type == "sweep") {
+                // no placement of its own: both ends stay where they are on their planes
+                val q = copy(features = list)
+                val k = indexOfId(f.str[SK2REF_KEY] ?: "")
+                val sk2 = if (k in 0 until i && k != j) q.profileSketch(k) else null
+                val all2 = sk2?.regions().orEmpty()
+                val exit = sk2?.takeIf { all2.isNotEmpty() }?.let { it.onlyRegions(chosenRegions(it, parsePoints(f.str[PSEL2_KEY] ?: ""), all2), all2) }
+                list[i] = f.copy(str = f.str + mapOf(SK_KEY to only.encode(), REF_KEY to "",
+                    SPL_KEY to (q.profilePlane(j) ?: Plane.level(0.0)).encode(),
+                    SK2_KEY to (exit?.encode() ?: ""), SPL2_KEY to ((if (exit != null) q.profilePlane(k) else null) ?: Plane.level(0.0)).encode()))
+                continue
+            }
             val pts = only.outlines().flatten()
             val x = roundMm((pts.minOf { it[0] } + pts.maxOf { it[0] }) / 2)
             val y = roundMm((pts.minOf { it[1] } + pts.maxOf { it[1] }) / 2)
@@ -561,7 +584,7 @@ data class Project(
     /** Indices of the 押し出し features made from sketch feature [j]. */
     fun usersOf(j: Int): List<Int> {
         val id = features.getOrNull(j)?.id ?: return emptyList()
-        return features.indices.filter { features[it].isLinked && features[it].str[SKREF_KEY] == id }
+        return features.indices.filter { features[it].isLinked && (features[it].str[SKREF_KEY] == id || features[it].str[SK2REF_KEY] == id) }
     }
 
     /** World Z of the face feature i is placed on, or null if it has none or that feature is gone. */
@@ -756,6 +779,13 @@ const val PTS_KEY = "pts"
 const val SK_KEY = "sk"
 /** Id of the sketch feature a 押し出し is made from. */
 const val SKREF_KEY = "skref"
+/** スイープ: id of the sketch with the profiles it ends at (出口), and points inside the ones chosen. */
+const val SK2REF_KEY = "skref2"
+const val PSEL2_KEY = "psel2"
+/** スイープ (filled in by [Project.linked]): plane of the 入口 profiles, the 出口 profiles and their plane. */
+const val SPL_KEY = "spl"
+const val SK2_KEY = "sk2"
+const val SPL2_KEY = "spl2"
 /** 1.39 面まで: the face a 押し出し goes up to, "ox,oy,oz,nx,ny,nz" (world) */
 const val UPTO_KEY = "upto"
 /** How far a cut reaches out of its face (mm), see [Project.toSpec]. */

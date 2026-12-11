@@ -47,6 +47,7 @@ object CadTools {
         CadTool("box", "直方体", "box"),
         CadTool("cylinder", "円柱", "cylinder"),
         CadTool("revolve", "回転", "revolve"),
+        CadTool("sweep", "スイープ", "sweep"),
         CadTool("tube", "パイプ", "tube"),
         CadTool("cone", "円錐", "cone"),
         CadTool("sphere", "球", "sphere"),

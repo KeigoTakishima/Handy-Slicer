@@ -3,6 +3,7 @@ package io.github.keigotakishima.handyslicer.render
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import io.github.keigotakishima.handyslicer.core.math.Vec3
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.ceil
@@ -82,6 +83,23 @@ class Toolpaths(
     val file: File? = null,
 ) {
     val layerCount: Int get() = layerEnds.size
+
+    /** What is printed (every bead), for 全体表示; null when there is nothing. */
+    val bounds: io.github.keigotakishima.handyslicer.core.math.Aabb? by lazy {
+        val n = vertexCount
+        if (n == 0) return@lazy null
+        val b = vertices.duplicate().order(vertices.order())
+        var x0 = Float.POSITIVE_INFINITY; var y0 = x0; var z0 = x0
+        var x1 = Float.NEGATIVE_INFINITY; var y1 = x1; var z1 = x1
+        for (i in 0 until n) {
+            val o = i * BYTES_PER_VERTEX
+            val x = b.getFloat(o); val y = b.getFloat(o + 4); val z = b.getFloat(o + 8)
+            if (x < x0) x0 = x; if (x > x1) x1 = x
+            if (y < y0) y0 = y; if (y > y1) y1 = y
+            if (z < z0) z0 = z; if (z > z1) z1 = z
+        }
+        io.github.keigotakishima.handyslicer.core.math.Aabb(Vec3(x0, y0, z0), Vec3(x1, y1, z1))
+    }
     val vertexCount: Int get() = layerEnds.lastOrNull() ?: 0
 
     /** First move of [layer] and the move after its last. */
